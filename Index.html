@@ -1017,7 +1017,16 @@
       btn.innerHTML = collapsed
         ? '<i class="fa-solid fa-desktop"></i> 수업 모드'
         : '<i class="fa-solid fa-pen-to-square"></i> 편집 모드';
+      syncHelpdesk_();
     }
+
+    // 앱 도우미(💬) 버튼: 편집 모드에서만 보이고, 수업 모드(전자칠판 화면)에서는 숨긴다
+    function syncHelpdesk_() {
+      if (!window.AppHelpdesk) return;
+      const collapsed = document.getElementById('editor-container').classList.contains('collapsed');
+      if (collapsed) window.AppHelpdesk.hide(); else window.AppHelpdesk.show();
+    }
+    window.addEventListener('load', syncHelpdesk_);
 
     let timerInterval, timerBase = 180, timeLeft = 180, isTimerRunning = false;
     function updateTimerDisplay() { document.getElementById('timer-display').innerText = `${String(Math.floor(timeLeft / 60)).padStart(2, '0')}:${String(timeLeft % 60).padStart(2, '0')}`; }
@@ -1175,5 +1184,6 @@
 
     function clearBoard() { if (boardCtx) boardCtx.clearRect(0, 0, boardCanvas.width, boardCanvas.height); }
   </script>
+<script src="https://yerang-k.github.io/app-helpdesk/widget.js" data-app="yerang-k/korean-slide-editor" data-show="manual" defer></script>
 </body>
 </html>
