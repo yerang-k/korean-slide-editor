@@ -127,7 +127,7 @@
     #control-widget button { background: none; border: none; color: #38bdf8; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 4px; }
     #control-widget button.active { color: #ef4444; font-weight: bold; }
     #chalkboard-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 90; pointer-events: none; }
-    #chalkboard-canvas.active { pointer-events: auto; cursor: crosshair; }
+    #chalkboard-canvas.active { pointer-events: auto; cursor: crosshair; touch-action: none; }
 
     /* 데모(체험) 모드 안내 배너 — 구글 드라이브 연결이 없을 때만 표시 */
     #demo-banner { display: none; position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 9999;
@@ -839,7 +839,7 @@
     }
 
     function deleteCurrentSlide() {
-      if (slidesData.length <= 1) return alert("최소 1개의 슬라이드(장)는 유지해야 합니다. (작품 전체 삭제는 위쪽 '작품 삭제' 버튼)");
+      if (slidesData.length <= 1) return alert("최소 1개의 슬라이드(장)는 유지해야 합니다.\n\n작품 전체를 지우려면 맨 위 작품 선택 칸 오른쪽의 빨간 휴지통 아이콘(현재 작품 삭제)을 누르세요.");
       slidesData.splice(currentSlideIndex, 1);
       if (currentSlideIndex >= slidesData.length) currentSlideIndex = slidesData.length - 1;
       loadSlideToEditor(); updateSlides();
@@ -1066,9 +1066,30 @@
     let isDrawingMode = false, canvas, ctx, drawing = false;
     function initDrawing() {
       canvas = document.getElementById('chalkboard-canvas'); ctx = canvas.getContext('2d'); resizeCanvas(); window.addEventListener('resize', resizeCanvas);
-      canvas.addEventListener('mousedown', (e) => { if (!isDrawingMode) return; drawing = true; ctx.beginPath(); ctx.moveTo(e.offsetX, e.offsetY); });
-      canvas.addEventListener('mousemove', (e) => { if (!drawing || !isDrawingMode) return; ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke(); });
-      canvas.addEventListener('mouseup', () => drawing = false);
+      // 마우스·터치(전자칠판)·펜 모두 그리기 — Pointer Events 사용, 없는 옛 브라우저는 마우스+터치 이벤트로
+      function cxy(e) { const r = canvas.getBoundingClientRect(); const t = (e.touches && e.touches[0]) ? e.touches[0] : e; return { x: t.clientX - r.left, y: t.clientY - r.top }; }
+      function dStart(e) { if (!isDrawingMode) return; drawing = true; const p = cxy(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); if (e.cancelable) e.preventDefault(); }
+      function dMove(e) { if (!drawing || !isDrawingMode) return; const p = cxy(e); ctx.lineTo(p.x, p.y); ctx.stroke(); if (e.cancelable) e.preventDefault(); }
+      function dEnd() { drawing = false; }
+      if (window.PointerEvent) {
+        let penId = null; // 한 번에 손가락(펜) 하나만 그린다 — 손바닥이 닿아도 선이 튀지 않게
+        canvas.addEventListener('pointerdown', (e) => {
+          if (!isDrawingMode || penId !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+          penId = e.pointerId; try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+          dStart(e);
+        });
+        canvas.addEventListener('pointermove', (e) => { if (e.pointerId === penId) dMove(e); });
+        const pEnd = (e) => { if (e.pointerId !== penId) return; penId = null; dEnd(); };
+        canvas.addEventListener('pointerup', pEnd);
+        canvas.addEventListener('pointercancel', pEnd);
+      } else {
+        canvas.addEventListener('mousedown', dStart);
+        canvas.addEventListener('mousemove', dMove);
+        window.addEventListener('mouseup', dEnd);
+        canvas.addEventListener('touchstart', dStart, { passive: false });
+        canvas.addEventListener('touchmove', dMove, { passive: false });
+        canvas.addEventListener('touchend', dEnd);
+      }
       window.addEventListener('keydown', (e) => {
         if (e.target.closest('.note-editable') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
         if (e.key.toLowerCase() === 'p') toggleDrawingMode();
